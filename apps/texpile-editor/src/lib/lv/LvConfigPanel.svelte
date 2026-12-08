@@ -146,8 +146,13 @@
 
 	const save = (run = false) =>
 		guarded(async () => {
-			if (!validation?.normalizado) return;
-			await lvProject.request('config-write', { text: validation.normalizado });
+			// validate what is on screen now: the last validation that finished may predate the latest edit (a Save right after a change
+			// wrote the text from before it)
+			const run = ++validateRun;
+			const fresh = await lvProject.request<Validation>('config-validate', { text });
+			if (run === validateRun) validation = fresh;
+			if (!fresh.ok || !fresh.normalizado) return;
+			await lvProject.request('config-write', { text: fresh.normalizado });
 			saved = true;
 			await lvProject.resync();
 			// Run Now: the profile on screen becomes the chosen one and compiles; what Doctor finds goes to its tab
