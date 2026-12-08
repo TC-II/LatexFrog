@@ -188,8 +188,10 @@ pub struct FigureInject {
     pub slugs: Vec<(String, String)>,
 }
 
-fn nombre_seguro_ascii(t: &str) -> bool {
-    !t.is_empty() && t.chars().all(|c| c.is_ascii() && !c.is_ascii_control() && !matches!(c, '\\' | '{' | '}' | '%' | '#' | '~' | '^' | '$' | '&' | '"' | '\''))
+/// A file name that can go inside `\detokenize{...}` and come out as `\CurrentFile` gives it: accents and spaces can (a chapter
+/// called `Aproximación de Butterworth`), a brace, a backslash, a comment sign or a parameter sign cannot.
+fn nombre_para_clave(t: &str) -> bool {
+    !t.is_empty() && t.chars().all(|c| !c.is_control() && !matches!(c, '\\' | '{' | '}' | '%' | '#' | '"'))
 }
 
 /// El bloque del modo `app`. Los hooks de LaTeX (`file/before`, `file/after`, `env/figure/begin`, `package/tikz/after`) lo hacen
@@ -214,7 +216,7 @@ fn render_figuras(f: &FigureInject) -> Result<Vec<String>> {
         "\\def\\lvNombreActual{}".into(),
         "\\newcount\\lvProfundidad".into(),
         "\\def\\lvAplicar{\\ifdefined\\tikzsetfigurename\\ifx\\lvNombreActual\\empty\\else\\expandafter\\tikzsetfigurename\\expandafter{\\lvNombreActual}\\fi\\fi}".into(),
-        "\\def\\lvEntrar{\\global\\advance\\lvProfundidad by 1 \\expandafter\\xdef\\csname lvPila@\\the\\lvProfundidad\\endcsname{\\lvNombreActual}\\edef\\lvClave{\\ifx\\CurrentFilePath\\empty\\else\\CurrentFilePath/\\fi\\CurrentFile}\\ifcsname lvslug@\\lvClave\\endcsname\\xdef\\lvNombreActual{\\lvSello-\\csname lvslug@\\lvClave\\endcsname-}\\lvAplicar\\fi}".into(),
+        "\\def\\lvEntrar{\\global\\advance\\lvProfundidad by 1 \\expandafter\\xdef\\csname lvPila@\\the\\lvProfundidad\\endcsname{\\lvNombreActual}\\edef\\lvClave{\\detokenize\\expandafter{\\expanded{\\ifx\\CurrentFilePath\\empty\\else\\CurrentFilePath/\\fi\\CurrentFile}}}\\ifcsname lvslug@\\lvClave\\endcsname\\xdef\\lvNombreActual{\\lvSello-\\csname lvslug@\\lvClave\\endcsname-}\\lvAplicar\\fi}".into(),
         "\\def\\lvSalir{\\xdef\\lvNombreActual{\\csname lvPila@\\the\\lvProfundidad\\endcsname}\\global\\advance\\lvProfundidad by -1 \\lvAplicar}".into(),
         // A figure's own job (pgf defines `\tikzexternalrealjob` for it) ships out no pages but the figure, so a one-shot page
         // background (eso-pic's `\AddToShipoutPictureBG*` on a title page) would land on the figure, outside the group that set it up.
@@ -235,13 +237,16 @@ fn render_figuras(f: &FigureInject) -> Result<Vec<String>> {
         }
     }
     for (archivo, slug) in &f.slugs {
-        if !nombre_seguro_ascii(archivo) || slug.is_empty() || !slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-            continue; // un archivo con nombre no ASCII queda con el nombre por omisión de pgf (el del `\jobname`)
+        if !nombre_para_clave(archivo) || slug.is_empty() || !slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            continue; // such a file's figures go on under the name of the file that brings it in
         }
         // La clave es `\CurrentFilePath/\CurrentFile` (medido con MiKTeX: `\include{Secciones/cap-b}` da `CurrentFile=cap-b.tex` y
-        // `CurrentFilePath=Secciones`; un archivo en la raíz, el path vacío). Se agrega también la variante con `./`.
+        // `CurrentFilePath=Secciones`; un archivo en la raíz, el path vacío). Se agrega también la variante con `./`. Both sides go
+        // through `\detokenize`: in pdflatex an accented letter of the driver is an active character, which `\csname` would expand,
+        // and `\CurrentFile` holds its bytes as text. Measured with TeX Live 2026: a chapter `Aproximación de Butterworth` gets its
+        // own name in pdflatex, xelatex and lualatex; before, its figures took the name of the last file that had one.
         for clave in [archivo.clone(), format!("./{archivo}")] {
-            l.push(format!("\\expandafter\\def\\csname lvslug@{clave}\\endcsname{{{slug}}}"));
+            l.push(format!("\\expandafter\\def\\csname lvslug@\\detokenize{{{clave}}}\\endcsname{{{slug}}}"));
         }
     }
     Ok(l)
@@ -1305,6 +1310,21 @@ mod tests {
         assert!(l.contains("\\AddToHook{package/circuitikz/after}{\\def\\circuitikz{"), "{l}");
         assert!(l.contains("{\\end{circuitikz}}\\tikzpicture}\\def\\endcircuitikz{\\endtikzpicture}}"), "{l}");
         assert!(l.contains("\\ifdefined\\tikzexternalrealjob\\AtBeginDocument{\\DisableGenericHook{shipout/background}"), "{l}");
+    }
+
+    #[test]
+    fn a_file_with_accents_names_its_figures_and_one_with_a_brace_does_not() {
+        let slugs = vec![
+            ("Secciones/Aproximación de Butterworth.tex".to_string(), "aproximaci-n-de-butterworth".to_string()),
+            ("Secciones/raro{x}.tex".to_string(), "raro-x".to_string()),
+        ];
+        let f = FigureInject { dir: "figuras-cache".into(), sello: "ABC123".into(), solo_en_figure: true, lista: false, slugs };
+        let l = render_figuras(&f).unwrap().join("\n");
+        // both sides of the key go through \detokenize: the driver's accented letters and \CurrentFile's bytes then match
+        assert!(l.contains("\\expandafter\\def\\csname lvslug@\\detokenize{Secciones/Aproximación de Butterworth.tex}\\endcsname{aproximaci-n-de-butterworth}"), "{l}");
+        assert!(l.contains("\\expandafter\\def\\csname lvslug@\\detokenize{./Secciones/Aproximación de Butterworth.tex}\\endcsname"), "{l}");
+        assert!(l.contains("\\edef\\lvClave{\\detokenize\\expandafter{\\expanded{"), "{l}");
+        assert!(!l.contains("raro"), "{l}");
     }
 
     #[test]

@@ -125,6 +125,22 @@ fn las_figuras_se_nombran_por_archivo_y_la_raiz_queda_limpia() {
 }
 
 #[test]
+fn un_capitulo_con_tildes_y_espacios_nombra_sus_figuras_y_el_panel_las_reconoce() {
+    let c = caso();
+    // A chapter named like the book's (`Aproximación de Butterworth`): its figures used to take the name of the last file that had one,
+    // so the figures panel, which names them by their own file, never found them.
+    c.escribir("Secciones/Aproximación de Butterworth.tex", &c.leer("Secciones/cap-b.tex").replace("Capítulo B", "Butterworth"));
+    c.escribir("main.tex", &c.leer("main.tex").replace("\\include{Secciones/cap-b}", "\\include{Secciones/cap-b}\n\\include{Secciones/Aproximación de Butterworth}"));
+    c.compilar("completo");
+    let s = c.sello();
+    assert!(c.pdfs().contains(&format!("{s}-aproximaci-n-de-butterworth-0.pdf")), "{:?} {:?}", c.pdfs(), c.secuencia());
+    assert!(c.pdfs().contains(&format!("{s}-cap-b-0.pdf")) && !c.pdfs().contains(&format!("{s}-cap-b-1.pdf")), "{:?}", c.pdfs());
+    let st = c.s.figures_status().unwrap();
+    let suya: Vec<_> = st.figuras.iter().filter(|f| f.archivo.as_deref() == Some("Secciones/Aproximación de Butterworth.tex")).map(|f| f.estado.clone()).collect();
+    assert_eq!(suya, ["aldia"], "{st:?}");
+}
+
+#[test]
 fn una_figura_nueva_recocina_solo_las_de_su_archivo_y_un_cambio_chico_solo_la_que_cambio() {
     let c = caso();
     c.compilar("completo");
