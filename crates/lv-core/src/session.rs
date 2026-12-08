@@ -623,9 +623,9 @@ impl Session {
             None if pc.parts == PartsSel::All => None,
             None => Self::sin_grupos(&d, perfil, &pc, &nombres)?,
         };
-        // Un perfil que deja partes afuera es parcial aunque no lo diga: el documento decide con esos flags lo que cambia en una
-        // compilación reducida (el pie, la tapa), y sin ellos las variables de esa compilación no hacen nada.
-        let parcial = pc.partial || includeonly.as_ref().is_some_and(|sel| nombres.iter().any(|n| !sel.contains(n)));
+        // Only the profile says whether the document gets the `flags.partial` macros: how many parts go in decides nothing. A profile
+        // with one chapter and no `partial` compiles the document as it is, and one exported a PDF per chapter gets the same.
+        let parcial = pc.partial;
         let mut flags = Vec::new();
         if parcial {
             flags.extend(cfg.flags.partial.iter().cloned());

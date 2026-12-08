@@ -203,6 +203,20 @@ fn un_perfil_con_draft_images_en_la_configuracion_va_siempre_en_borrador_y_no_se
 }
 
 #[test]
+fn only_the_profile_says_whether_the_document_gets_the_partial_flags() {
+    let d = proyecto();
+    let cfg = CONFIG.replace(r#""completo": {"#, r#""uno": { "parts": "list", "partList": ["Secciones/Uno"] },
+    "completo": {"#);
+    fs::write(d.path().join("latexfrog.json"), cfg).unwrap();
+    let (s, r) = abrir(&d, OK);
+    s.request_build(Some("uno")).unwrap();
+    esperar_finales(&r, 1, 60);
+    // one chapter in, and no `partial`: the document compiles as it is written
+    let t = driver(&d, "uno");
+    assert!(t.contains("\\def\\lvParcial{0}") && !t.contains("CompilacionReducida") && t.contains("\\includeonly{Secciones/Uno}"), "{t}");
+}
+
+#[test]
 fn el_estado_se_guarda_en_lv_y_se_valida() {
     let d = proyecto();
     let (s, _) = abrir(&d, OK);

@@ -62,6 +62,8 @@
 		el.indeterminate = on;
 	};
 	const output = $derived(profile.output ?? outputs[id] ?? DEFAULT_OUTPUT);
+	/** the project's `flags.partial` macros: a profile defines them only when it says so */
+	const partialMacros = $derived(((config.flags as { partial?: string[] } | undefined)?.partial ?? []).map((m) => `\\${m}`).join(', '));
 	const INPUT = 'rounded border border-surface-300-700 bg-transparent px-1 py-0.5';
 	const CARD = 'flex flex-col gap-1 rounded border border-surface-300-700 p-2';
 
@@ -193,6 +195,12 @@
 						<input type="checkbox" checked={profile.draftImages === true} onchange={(e) => change({ draftImages: e.currentTarget.checked })} />
 						{m.lv_draft_images()}
 					</label>
+					{#if partialMacros}
+						<label class="flex items-center gap-2" title={m.lv_profiles_partial_flags_title()}>
+							<input type="checkbox" data-testid="lv-profile-partial" checked={profile.partial === true} onchange={(e) => change({ partial: e.currentTarget.checked })} />
+							<span class="min-w-0 truncate">{m.lv_profiles_partial_flags({ macros: partialMacros })}</span>
+						</label>
+					{/if}
 				</div>
 
 				<LvWatermark value={profile.watermark} profile={profile.label ?? id} onChange={(watermark) => change({ watermark })} />

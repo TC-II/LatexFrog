@@ -3238,6 +3238,8 @@
 	"lv_figures_not_in_code_title": "Compiled figures the code does not have any more. Clean removes them.",
 	"lv_profile": "Profile",
 	"lv_draft_images": "Draft images",
+	"lv_profiles_partial_flags": "Define {macros}",
+	"lv_profiles_partial_flags_title": "Defines these macros before the document loads, so the document can change what it prints. Only this box decides it: how many chapters go in does not.",
 	"lv_draft_delivery": "Delivered output is never draft",
 	"lv_draft_always": "This profile always uses draft images",
 	"lv_draft_tex_errors": "The document has {count} errors and TeX stopped before producing a page. First: {first}. Problems lists them all.",
