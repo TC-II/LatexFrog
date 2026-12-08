@@ -304,8 +304,9 @@ fn sin_comentario(l: &str) -> &str {
     l
 }
 
-/// Las piezas del documento, en el orden en que aparecen en los archivos que no son partes. Un PDF repetido sale una vez.
-pub fn detectar(root: &Path, ix: &ProjectIndex) -> Vec<PiezaInfo> {
+/// Las piezas del documento, en el orden en que aparecen en los archivos que no son partes. Un PDF repetido sale una vez. Then the
+/// project's own pieces, the commands and environments it declares (`declaradas`, the configuration's `pieces`).
+pub fn detectar(root: &Path, ix: &ProjectIndex, declaradas: &[String]) -> Vec<PiezaInfo> {
     let archivos_de_partes: std::collections::BTreeSet<&str> = ix.parts.iter().filter_map(|p| p.file.as_deref()).collect();
     let mut orden: Vec<&String> = ix.reachable.iter().filter(|f| !archivos_de_partes.contains(f.as_str())).collect();
     // La raíz primero; el resto en el orden en que se incluye no lo sabemos acá y no hace falta: el lugar lo da la línea.
@@ -398,46 +399,19 @@ pub fn detectar(root: &Path, ix: &ProjectIndex) -> Vec<PiezaInfo> {
             }
         }
     }
-    bloques(root, ix, &mut out);
+    bloques(root, ix, declaradas, &mut out);
     out
 }
 
-/// Commands at the top of the body that print nothing (or are handled elsewhere): they are never pieces.
-const NO_PIEZA: &[&str] = &[
-    "pagestyle", "thispagestyle", "pagenumbering", "setcounter", "addtocounter", "stepcounter", "refstepcounter", "setlength", "addtolength",
-    "linespread", "def", "gdef", "edef", "xdef", "let", "newcommand", "renewcommand", "providecommand", "DeclareRobustCommand", "NewDocumentCommand",
-    "RenewDocumentCommand", "newif", "newcounter", "newlength", "makeatletter", "makeatother", "clearpage", "cleardoublepage", "newpage", "pagebreak",
-    "frontmatter", "mainmatter", "backmatter", "appendix", "selectlanguage", "input", "include", "includeonly", "subfile", "import", "subimport",
-    "usepackage", "hypersetup", "tikzset", "pgfkeys", "setkeys", "ctikzset", "sisetup", "graphicspath", "raggedbottom", "flushbottom", "onecolumn",
-    "twocolumn", "normalsize", "small", "large", "centering", "noindent", "relax", "label", "phantomsection", "addcontentsline", "bookmarksetup",
-    "tikzexternalize", "tikzexternaldisable", "tikzexternalenable", "tikzsetfigurename", "AtBeginDocument", "AddToHook", "color", "definecolor",
-    "colorlet", "captionsetup", "setcounter", "tableofcontents", "listoffigures", "listoftables", "printbibliography", "bibliography",
-    "bibliographystyle", "printindex", "includepdf", "end", "begin", "par", "vfill", "null", "global", "expandafter", "immediate", "write",
-];
-
-/// What a macro may call and still print nothing (`configurarFooter` is a `pgfkeys`).
-const SOLO_AJUSTAN: &[&str] = &[
-    "def", "gdef", "edef", "xdef", "let", "global", "pgfkeys", "setkeys", "setcounter", "addtocounter", "setlength", "addtolength", "definecolor",
-    "colorlet", "newcommand", "renewcommand", "pagestyle", "tikzset", "ctikzset", "hypersetup", "sisetup", "expandafter", "csname", "endcsname",
-];
-
-/// The blocks the document body prints outside the parts, one piece each: a top-level call such as
-/// `\soloEnPDFCompleto{\caratulaTributo{...}}` (named after the innermost command of the leading chain, `caratulaTributo`), or an
-/// environment such as `titlepage`. Only whole lines: a block that shares a line with something else is not offered.
-///
-/// Inside a part's own file, around what it loads, a block is a call to a project macro that prints something of its own
-/// (`\makecover`, `\makesolutions`; `Macros::prints`) or an environment (a guide's `credits`); loose commands are not pieces.
-fn bloques(root: &Path, ix: &ProjectIndex, out: &mut Vec<PiezaInfo>) {
-    let mut m = crate::macros::Macros::default();
-    // the project's classes first, as TeX reads them: `\makecover` is defined in the guide's class
-    for rel in ix.packages.iter().chain(ix.files.keys()) {
-        if let Ok(t) = std::fs::read_to_string(root.join(rel)) {
-            m.read(&t);
-        }
+/// The calls of the project's own pieces (`pieces` in the configuration), one piece each: a whole-line `\makecover`, a
+/// `\soloEnPDFCompleto{\caratulaTributo{...}}` (named after the innermost command of the leading chain, `caratulaTributo`) or an
+/// environment such as `credits`. They are looked for in the frame (the root and the files that call the parts) and in each part's
+/// own file. Nothing is guessed: a name the project did not declare is never a piece, and a block that shares a line with something
+/// else is not offered.
+fn bloques(root: &Path, ix: &ProjectIndex, declaradas: &[String], out: &mut Vec<PiezaInfo>) {
+    if declaradas.is_empty() {
+        return;
     }
-    let cargadores = m.loaders();
-    // a macro that sets a title heads what follows: it is a heading of the outline, not a piece
-    let titulos = m.headings();
     let preambulo = crate::formato::archivos_del_preambulo(ix);
     let de_partes: std::collections::BTreeSet<&str> =
         ix.parts.iter().flat_map(|p| p.file.iter().chain(p.others.iter())).map(String::as_str).collect();
@@ -464,13 +438,6 @@ fn bloques(root: &Path, ix: &ProjectIndex, out: &mut Vec<PiezaInfo>) {
         // lines that load files or parts: not blocks
         let cargan: std::collections::BTreeSet<u32> =
             ix.files.get(rel).into_iter().flatten().filter(|e| e.kind.estructural()).map(|e| e.line).collect();
-        // A part's pieces frame the parts it holds (a guide's cover before its exercise list, its credits). A part that holds
-        // none (an exercise, even one that `\input`s its plots) is all content: a list or a figure in it is not a piece.
-        let (primera, ultima) = (cargan.first().copied().unwrap_or(0), cargan.last().copied().unwrap_or(0));
-        let sostiene = |p: &str| ix.parts.iter().any(|q| q.group.as_deref() == Some(p) || q.also.iter().any(|a| a == p));
-        if parte.is_some_and(|p| cargan.is_empty() || !sostiene(p)) {
-            continue;
-        }
         let lineas_de_partes: Vec<u32> = ix.parts.iter().filter(|p| &p.source == rel).map(|p| p.line).collect();
         // the root's preamble is not the body
         // and neither is a subfile's (an `\include`d chapter has none)
@@ -481,8 +448,14 @@ fn bloques(root: &Path, ix: &ProjectIndex, out: &mut Vec<PiezaInfo>) {
             (_, false) => 0,
             (None, true) => continue,
         };
+        // lines that already belong to a piece of this file (the bibliography's block, a PDF's line): no block starts there
+        let de_otra_pieza: Vec<(u32, u32)> = out.iter().filter(|p| &p.archivo == rel).map(|p| (p.desde, p.hasta)).collect();
         while n < lineas.len() {
             let l = sin_comentario(lineas[n]).trim();
+            if de_otra_pieza.iter().any(|&(a, b)| (a..=b).contains(&(n as u32 + 1))) {
+                n += 1;
+                continue;
+            }
             if !l.starts_with('\\') || es_borde(lineas[n]) {
                 n += 1;
                 continue;
@@ -496,16 +469,8 @@ fn bloques(root: &Path, ix: &ProjectIndex, out: &mut Vec<PiezaInfo>) {
             let linea = n as u32 + 1;
             let carga = (linea..=fin as u32 + 1).any(|x| cargan.contains(&x));
             let cruza = (n..=fin).skip(1).any(|j| es_borde(lineas[j]));
-            let imprime = nombre.as_deref().is_some_and(|c| {
-                !NO_PIEZA.contains(&c)
-                    && !c.ends_with("true")
-                    && !c.ends_with("false")
-                    && !m.only_sets(c, SOLO_AJUSTAN)
-                    && !cargadores.contains_key(c)
-                    && (parte.is_none() || l.starts_with("\\begin{") || (m.prints(c) && !titulos.contains_key(c)))
-            });
-            let enmarca = parte.is_none() || linea < primera || linea > ultima;
-            if let (Some(c), true, false, false, true) = (nombre, imprime, carga, cruza, enmarca) {
+            let declarada = nombre.as_deref().is_some_and(|c| declaradas.iter().any(|d| d == c));
+            if let (Some(c), true, false, false) = (nombre, declarada, carga, cruza) {
                 // inside a part, its key names the part: it stays the same when another guide gains or loses one.
                 // A second block of the same name gets `#2`, counted within its part (two lists in one exercise).
                 let k = vistos.entry(match parte {
@@ -667,7 +632,7 @@ mod tests {
         )
         .unwrap();
         let ix = ProjectIndex::build(d.path(), "main.tex", &[]);
-        let p = detectar(d.path(), &ix);
+        let p = detectar(d.path(), &ix, &[]);
         let b = p.iter().find(|x| x.clave == "bibliography").unwrap();
         assert_eq!((b.linea, b.desde, b.hasta), (6, 6, 6));
         // the thesis: the block would run into an environment opened before it
@@ -677,7 +642,7 @@ mod tests {
         )
         .unwrap();
         let ix = ProjectIndex::build(d.path(), "main.tex", &[]);
-        let p = detectar(d.path(), &ix);
+        let p = detectar(d.path(), &ix, &[]);
         let b = p.iter().find(|x| x.clave == "bibliography").unwrap();
         assert!(b.hasta < 6, "the block must not swallow the end of spacing: {}..{}", b.desde, b.hasta);
     }
@@ -697,7 +662,7 @@ mod tests {
         w("cap1.tex", "\\chapter{A}\\tableofcontents\n");
         w("cap2.tex", "\\chapter{B}\n");
         let ix = ProjectIndex::build(d.path(), "main.tex", &["include".to_string()]);
-        let p = detectar(d.path(), &ix);
+        let p = detectar(d.path(), &ix, &[]);
         let claves: Vec<&str> = p.iter().map(|x| x.clave.as_str()).collect();
         assert_eq!(claves, ["pdf:Imagenes/Tapa.pdf", "toc", "bibliography", "index", "pdf:Imagenes/Contra.pdf"]);
         assert_eq!(p[0].nombre, "Tapa");
@@ -707,7 +672,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_the_body_prints_outside_the_parts_is_a_piece() {
+    fn a_declared_command_or_environment_is_a_piece_and_nothing_else_is() {
         let d = tempfile::tempdir().unwrap();
         let w = |r: &str, t: &str| {
             let p = d.path().join(r);
@@ -722,14 +687,55 @@ mod tests {
         w("ex/a.tex", "A\n");
         w("ex/b.tex", "B\n");
         let ix = ProjectIndex::build(d.path(), "main.tex", &["include".to_string()]);
-        let p = detectar(d.path(), &ix);
+        // nothing declared: no block is a piece, however much it prints
+        assert!(detectar(d.path(), &ix, &[]).is_empty());
+        let p = detectar(d.path(), &ix, &["cover".to_string(), "titlepage".to_string(), "stamp".to_string()]);
         let got: Vec<(&str, u32, u32, &str)> = p.iter().map(|x| (x.clave.as_str(), x.desde, x.hasta, x.lugar.as_str())).collect();
-        // `\pagestyle` and a macro that only sets keys print nothing; the parts are parts; a call with text after it is not offered
+        // a declared call inside a wrapper is found by its own name; one with text after it on its line is not offered
         assert_eq!(got, [("block:cover", 6, 8, "antes"), ("block:titlepage", 9, 11, "antes")]);
         let c = copias(d.path(), &p, &["block:cover".to_string()]);
         assert_eq!(c.len(), 1);
         assert!(c[0].1.contains("% lv: \\onlyFull{\\cover{\n% lv:   title = {X},\n% lv: }}\n\\begin{titlepage}"), "{}", c[0].1);
         assert_eq!(Pieza::de_clave("block:cover#2"), Some(Pieza::Bloque("cover#2".into())));
+    }
+
+    #[test]
+    fn the_lines_of_the_bibliography_and_index_blocks_and_commands_that_print_nothing_are_not_pieces() {
+        let d = tempfile::tempdir().unwrap();
+        let w = |r: &str, t: &str| {
+            let p = d.path().join(r);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        // the shape of a book root with everything in it: cover, contents, chapters, two bibliographies, index, back cover
+        w(
+            "main.tex",
+            concat!(
+                "\\documentclass{book}\n",
+                "\\newif\\ifusechapterimage\n\\newcommand{\\thechapterimage}{}\n",
+                "\\newcommand{\\chapterimage}[1]{\\ifusechapterimage\\renewcommand{\\thechapterimage}{#1}\\fi}\n",
+                "\\begin{document}\n",
+                "\\includepdf[width=\\paperwidth]{Imagenes/Tapa.pdf}\n",
+                "\\usechapterimagefalse\n\\chapterimage{head.pdf}\n\\pagestyle{empty}\n\\tableofcontents\n\\cleardoublepage\n\\pagestyle{fancy}\n",
+                "\\setcounter{chapter}{7}\n\\include{cap1}\n\\include{cap2}\n",
+                "\\nocite{a,b}\n\\addtocategory{general}{a,b}\n\n",
+                "\\cleardoublepage\n\\phantomsection\n\\chapter*{Bibliografía}\n\\markboth{\\sffamily\\small Bibliografía}{}\n",
+                "\\section*{Fuentes}\n\\markright{\\sffamily\\small Fuentes}\n\\printbibliography[notcategory=general]\n",
+                "\\section*{Textos}\n\\printbibliography[category=general]\n\n",
+                "\\cleardoublepage\n\\phantomsection\n\\setlength{\\columnsep}{0.75cm}\n\\printindex\n\n",
+                "\\addblankpagesuntilmultipleof{4}{0}\\includepdf{Imagenes/Contra.pdf}\n",
+                "\\end{document}\n"
+            ),
+        );
+        w("cap1.tex", "\\chapter{A}\n");
+        w("cap2.tex", "\\chapter{B}\n");
+        let ix = ProjectIndex::build(d.path(), "main.tex", &["include".to_string()]);
+        let claves: Vec<String> = detectar(d.path(), &ix, &[]).into_iter().map(|x| x.clave).collect();
+        assert_eq!(claves, ["pdf:Imagenes/Tapa.pdf", "toc", "bibliography", "index", "pdf:Imagenes/Contra.pdf"]);
+        // a heading or a running head alone, outside any block, is not a piece either; nor a length set through its argument
+        w("main.tex", "\\documentclass{book}\n\\begin{document}\n\\chapter*{Prefacio}\n\\markboth{\\sffamily X}{}\n\\setlength{\\columnsep}{1cm}\n\\include{cap1}\n\\end{document}\n");
+        let ix = ProjectIndex::build(d.path(), "main.tex", &["include".to_string()]);
+        assert!(detectar(d.path(), &ix, &[]).is_empty());
     }
 
     #[test]
@@ -753,9 +759,9 @@ mod tests {
             w(&format!("g1/ex/{e}.tex"), "Text.\n");
         }
         let ix = ProjectIndex::build(d.path(), "main.tex", &["include".to_string(), "subfile".to_string()]);
-        let p = detectar(d.path(), &ix);
+        let p = detectar(d.path(), &ix, &["makecover".to_string(), "credits".to_string()]);
         let got: Vec<(&str, u32, u32, bool)> = p.iter().map(|x| (x.clave.as_str(), x.desde, x.hasta, x.firma.is_some())).collect();
-        // an environment around what the guide loads is a piece too, and both can be left out
+        // a declared environment is a piece like a declared command, and both can be left out
         assert_eq!(got, [("block:makecover@g1/main", 3, 3, true), ("block:credits@g1/main", 4, 6, true)]);
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         // the cover left out, the guide with only b and c: the cover's line is commented, and so is the heading left over a only
@@ -801,17 +807,17 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, t).unwrap();
         };
-        // a setup that starts a page prints nothing: leaving it out would lose the guide's number and its figures' folder
-        w("main.tex", "\\documentclass{article}\n\\usepackage{subfiles}\n\\newcommand{\\exercise}[1]{\\section{}\\input{ex/#1}}\n\\newcommand{\\guidesetup}[1]{\\clearpage\\graphicspath{{figures/}}}\n\\begin{document}\n\\subfile{g1/main}\n\\end{document}\n");
-        w("g1/main.tex", "\\documentclass[../main.tex]{subfiles}\n\\begin{document}\n\\guidesetup{number = 1}\n\\begin{itemize}\n\\item A\n\\end{itemize}\n\\input{list}\n\\begin{itemize}\n\\item B\n\\end{itemize}\n\\end{document}\n");
+        w("main.tex", "\\documentclass{article}\n\\usepackage{subfiles}\n\\newcommand{\\exercise}[1]{\\section{}\\input{ex/#1}}\n\\begin{document}\n\\subfile{g1/main}\n\\end{document}\n");
+        w(
+            "g1/main.tex",
+            "\\documentclass[../main.tex]{subfiles}\n\\begin{document}\n\\guidesetup{number = 1}\n\\begin{credits}\nA\n\\end{credits}\n\\input{list}\n\\begin{credits}\nB\n\\end{credits}\n\\begin{itemize}\n\\item C\n\\end{itemize}\n\\end{document}\n",
+        );
         w("g1/list.tex", "\\exercise{a}\n");
-        // an exercise that loads its plot holds no parts: its lists are its text, not pieces
-        w("g1/ex/a.tex", "\\begin{itemize}\n\\item Q\n\\end{itemize}\n\\input{plot}\n\\begin{itemize}\n\\item R\n\\end{itemize}\n");
-        w("g1/ex/plot.tex", "x\n");
+        w("g1/ex/a.tex", "Q\n");
         let ix = ProjectIndex::build(d.path(), "main.tex", &["include".to_string(), "subfile".to_string()]);
-        let claves: Vec<String> = detectar(d.path(), &ix).into_iter().map(|x| x.clave).collect();
-        // the interface keys its list by them, and leaving one out must not leave out the other
-        assert_eq!(claves, ["block:itemize@g1/main", "block:itemize#2@g1/main"]);
+        let claves: Vec<String> = detectar(d.path(), &ix, &["credits".to_string()]).into_iter().map(|x| x.clave).collect();
+        // the interface keys its list by them, and leaving one out must not leave out the other; the setup and the list are not declared
+        assert_eq!(claves, ["block:credits@g1/main", "block:credits#2@g1/main"]);
         assert!(claves.iter().all(|c| Pieza::de_clave(c).is_some()));
     }
 

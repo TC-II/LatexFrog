@@ -819,7 +819,7 @@ fn live_driver_reads_a_body_file_from_its_copy_before_the_document() {
 fn live_reads_the_roots_copy_when_the_profile_leaves_out_a_block_of_the_root() {
     let d = proyecto();
     fs::write(d.path().join("main.tex"), "\\documentclass{book}\n\\begin{document}\n\\begin{titlepage}\nT\n\\end{titlepage}\n\\include{Secciones/Uno}\n\\include{Secciones/Dos}\n\\end{document}\n").unwrap();
-    fs::write(d.path().join("latexfrog.json"), r#"{ "root": "main.tex", "profiles": { "sin": { "omit": ["block:titlepage"] }, "con": {} } }"#).unwrap();
+    fs::write(d.path().join("latexfrog.json"), r#"{ "root": "main.tex", "pieces": ["titlepage"], "profiles": { "sin": { "omit": ["block:titlepage"] }, "con": {} } }"#).unwrap();
     let (s, _r) = abrir(&d, OK);
     let resto = |perfil: &str| {
         s.live_driver(Some(perfil)).unwrap();

@@ -279,6 +279,11 @@ pub struct ProjectConfig {
     pub parts: PartsCfg,
     #[serde(default)]
     pub flags: FlagsCfg,
+    /// The project's own commands and environments a profile may leave out, by name (`makecover`, `credits`): each whole-line
+    /// call of one, in the frame or in a part's own file, is a piece. Nothing else is guessed: the fixed pieces (contents,
+    /// bibliography, index, each `\includepdf`) need no entry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<String>,
     /// Se lee en F6; hasta entonces sólo se conserva (y `dir` dice dónde están los `.md5` que hay que mover).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub figure_cache: Option<Value>,
@@ -376,6 +381,18 @@ pub fn perfil_valido(p: &str) -> bool {
 }
 
 impl ProjectConfig {
+    /// Drops from every profile the omitted blocks the project does not declare in `pieces` (keys a guessing detector of earlier
+    /// versions saved, such as `block:itemize@...`): they name nothing the engine looks for any more.
+    pub fn sin_bloques_no_declarados(&mut self) {
+        let pieces = self.pieces.clone();
+        for p in self.profiles.values_mut() {
+            p.omit.retain(|o| match o.strip_prefix("block:") {
+                Some(b) => pieces.iter().any(|n| n == b.split(['#', '@']).next().unwrap_or(b)),
+                None => true,
+            });
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         let mal = |m: String| Err(Error::Other(format!("{CONFIG_FILE}: {m}")));
         if self.root.trim().is_empty() {
@@ -403,6 +420,11 @@ impl ProjectConfig {
                 w.validate().map_err(|e| Error::Other(format!("the watermark of profile {id:?}: {e}")))?;
             }
             // An empty list of parts is valid: the profile compiles only the frame and the pieces it keeps (the title page alone).
+        }
+        for n in &self.pieces {
+            if n.is_empty() || !n.chars().all(|c| c.is_ascii_alphabetic() || matches!(c, '@' | '*' | '-')) {
+                return mal(format!("{n:?} in `pieces` is not a command or environment name (letters only, without the backslash)"));
+            }
         }
         for m in self.flags.partial.iter().chain(&self.flags.externalize).chain(&self.flags.figure_list) {
             if !macro_valida(m) {
@@ -492,6 +514,7 @@ pub fn infer_config(root_file: &str, hay_partes: bool) -> ProjectConfig {
         engine: engine_por_defecto(),
         parts: PartsCfg::default(),
         flags: FlagsCfg::default(),
+        pieces: Vec::new(),
         figure_cache: None,
         profiles,
         publish: None,
@@ -798,5 +821,24 @@ mod tests {
         std::fs::write(d.path().join(".latexfrog/.gitignore"), b"mine\n").unwrap();
         assert!(!ensure_gitignore(d.path()).unwrap(), "a .gitignore already there is kept as it is");
         assert_eq!(std::fs::read(d.path().join(".latexfrog/.gitignore")).unwrap(), b"mine\n");
+    }
+
+    #[test]
+    fn only_declared_pieces_stay_in_the_profiles_and_a_piece_is_named_without_its_backslash() {
+        let mut cfg: ProjectConfig = serde_json::from_str(
+            r#"{ "root": "main.tex", "pieces": ["makecover", "credits"], "profiles": { "a": { "omit": [
+                "toc", "pdf:Tapa.pdf", "block:makecover", "block:makecover#2", "block:credits@contents/G1/main",
+                "block:itemize@ex", "block:guidesetup@contents/G1/main", "block:figure#2@ex", "part:ex"
+            ] } } }"#,
+        )
+        .unwrap();
+        cfg.sin_bloques_no_declarados();
+        assert_eq!(cfg.profiles["a"].omit, ["toc", "pdf:Tapa.pdf", "block:makecover", "block:makecover#2", "block:credits@contents/G1/main", "part:ex"]);
+        assert!(cfg.validate().is_ok());
+        // what is saved names the pieces; a project with none writes no `pieces`
+        assert!(serde_json::to_string(&cfg).unwrap().contains(r#""pieces":["makecover","credits"]"#));
+        assert!(!serde_json::to_string(&infer_config("main.tex", false)).unwrap().contains("pieces"));
+        cfg.pieces = vec!["\\makecover".into()];
+        assert!(cfg.validate().is_err());
     }
 }

@@ -95,7 +95,7 @@ fn sin_latexfrog_json_se_detecta_todo_y_el_texto_propuesto_se_valida_y_se_escrib
     let s = abrir(&d);
     assert!(s.config_on_disk().unwrap().is_none());
     assert!(!s.view().unwrap().config_saved);
-    let mut p = s.detect_project(None).unwrap();
+    let mut p = s.detect_project(None, None).unwrap();
     assert!(p.perfiles.is_empty() && !s.validate_config(&p.texto).ok, "sin perfiles no se puede guardar");
     p.texto = con_perfiles(&p.texto);
     assert_eq!(p.raiz, "main.tex");
@@ -143,7 +143,7 @@ fn cambiar_la_raiz_en_la_configuracion_cambia_la_de_la_sesion_y_no_toca_state_js
     let d = proyecto();
     fs::write(d.path().join("otro.tex"), "\\documentclass{article}\n\\begin{document}x\\end{document}\n").unwrap();
     let s = abrir(&d);
-    let p = s.detect_project(None).unwrap();
+    let p = s.detect_project(None, None).unwrap();
     let con_otra = con_perfiles(&p.texto).replace("\"root\": \"main.tex\"", "\"root\": \"otro.tex\"");
     let vista = s.write_config(&con_otra).unwrap();
     assert_eq!(vista.root_file.as_deref(), Some("otro.tex"));
@@ -159,7 +159,7 @@ fn cambiar_la_raiz_en_la_configuracion_cambia_la_de_la_sesion_y_no_toca_state_js
 fn probar_lista_las_figuras_de_la_parte_con_la_configuracion_propuesta_sin_guardarla() {
     let d = proyecto();
     let s = abrir(&d);
-    let mut p = s.detect_project(None).unwrap();
+    let mut p = s.detect_project(None, None).unwrap();
     p.texto = con_perfiles(&p.texto);
     let r = s.probe_config_con(&p.texto, Some("Secciones/Uno"), &sonda_muda).unwrap();
     assert_eq!((r.listado.parte.as_deref(), r.listado.figuras, r.listado.omitido.as_deref()), (Some("Secciones/Uno"), 2, None), "{:?}", r.listado);

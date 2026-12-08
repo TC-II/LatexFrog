@@ -135,7 +135,7 @@ fn run(p: &Value, cmd: &str, s: &Arc<Session>) -> Result<Value, String> {
         "doctor" => to_json(s.doctor().map_err(err)?),
         "orphans" => to_json(s.huerfanos()),
         "kill-orphans" => to_json(s.matar_huerfanos(&field::<Vec<u32>>(p, "pids")?.ok_or("missing `pids`")?).map_err(err)?),
-        "detect" => to_json(s.detect_project(p.get("root").and_then(Value::as_str)).map_err(err)?),
+        "detect" => to_json(s.detect_project(p.get("root").and_then(Value::as_str), field::<Vec<String>>(p, "pieces")?.as_deref()).map_err(err)?),
         "config-read" => to_json(s.config_on_disk().map_err(err)?),
         "config-validate" => to_json(s.validate_config(text(p, "text")?)),
         "config-write" => to_json(s.write_config(text(p, "text")?).map_err(err)?),

@@ -765,6 +765,8 @@ pub fn detectar(root: &Path, raiz: Option<&str>, actual: Option<&ProjectConfig>,
         engine: motor_de(root, &archivos, &raiz),
         parts: PartsCfg { commands: parts_commands.clone() },
         flags: flags_cfg,
+        // the pieces a project declared are its decision: a new proposal keeps them
+        pieces: actual.map(|a| a.pieces.clone()).unwrap_or_default(),
         figure_cache,
         profiles: perfiles,
         publish,
@@ -783,7 +785,7 @@ pub fn detectar(root: &Path, raiz: Option<&str>, actual: Option<&ProjectConfig>,
     }
     let mut texto = serde_json::to_string_pretty(&cfg).map_err(|e| Error::Other(e.to_string()))?;
     texto.push('\n');
-    let piezas = crate::piezas::detectar(root, &ix);
+    let piezas = crate::piezas::detectar(root, &ix, &cfg.pieces);
     Ok(Propuesta {
         piezas,
         texto,

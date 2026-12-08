@@ -453,7 +453,7 @@ impl Session {
                 .unwrap_or_default(),
             index_ms: d.index.as_ref().map(|i| i.scan_ms).unwrap_or(0),
             locked_by: self.bloqueado_por,
-            piezas: d.index.as_ref().map(|ix| crate::piezas::detectar(&self.root, ix)).unwrap_or_default(),
+            piezas: d.index.as_ref().map(|ix| crate::piezas::detectar(&self.root, ix, d.config.as_ref().map(|c| c.pieces.as_slice()).unwrap_or_default())).unwrap_or_default(),
         }
     }
 
@@ -660,7 +660,7 @@ impl Session {
         // A guide in the build only because an exercise in it was chosen comes for its setup (its number, its figures' folder), not
         // for its cover, credits or considerations: one exercise compiles as that exercise.
         let solo_marco = elegidas.as_deref().map(|e| crate::piezas::solo_marco(&ix, e, includeonly.as_deref().unwrap_or(&[]))).unwrap_or_default();
-        let piezas = if pc.omit.is_empty() && solo_marco.is_empty() { Vec::new() } else { crate::piezas::detectar(&self.root, &ix) };
+        let piezas = if pc.omit.is_empty() && solo_marco.is_empty() { Vec::new() } else { crate::piezas::detectar(&self.root, &ix, &cfg.pieces) };
         for p in piezas.iter().filter(|p| p.firma.is_some() && p.parte.as_ref().is_some_and(|g| solo_marco.contains(g))) {
             if !pc.omit.contains(&p.clave) {
                 pc.omit.push(p.clave.clone());
@@ -1150,8 +1150,9 @@ impl Session {
     /// Etiquetas, citas, secciones, definiciones y archivos del proyecto, con el lint (sin compilar).
     pub fn symbols(&self) -> Result<Symbols> {
         let (ix, _) = self.indice_fresco()?;
+        let declaradas = self.lock()?.config.as_ref().map(|c| c.pieces.clone()).unwrap_or_default();
         let mut s = Symbols::build(&self.root, &ix);
-        s.composition = crate::composicion::build(&ix, &s.sections, &crate::piezas::detectar(&self.root, &ix));
+        s.composition = crate::composicion::build(&ix, &s.sections, &crate::piezas::detectar(&self.root, &ix, &declaradas));
         Ok(s)
     }
 

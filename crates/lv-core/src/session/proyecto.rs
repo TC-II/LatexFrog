@@ -45,7 +45,8 @@ pub struct Probada {
 
 fn leer_config_propuesta(texto: &str) -> Result<ProjectConfig> {
     let sin_bom = texto.strip_prefix('\u{feff}').unwrap_or(texto);
-    let cfg: ProjectConfig = serde_json::from_str(sin_bom).map_err(|e| otro(format!("{}: {e}", config::CONFIG_FILE)))?;
+    let mut cfg: ProjectConfig = serde_json::from_str(sin_bom).map_err(|e| otro(format!("{}: {e}", config::CONFIG_FILE)))?;
+    cfg.sin_bloques_no_declarados();
     cfg.validate()?;
     Ok(cfg)
 }
@@ -53,12 +54,19 @@ fn leer_config_propuesta(texto: &str) -> Result<ProjectConfig> {
 impl Session {
     /// Lo que se propone para este proyecto (sin tocar nada). `raiz`: el documento principal que se quiere (si no, el de la configuración
     /// guardada o el recomendado). No necesita la cola quieta: sólo lee archivos.
-    pub fn detect_project(&self, raiz: Option<&str>) -> Result<Propuesta> {
+    /// `pieces`: the project's own pieces as the configuration being edited names them, when they differ from the saved ones: the
+    /// proposal's pieces are then found with these (the dialog shows them before anything is saved).
+    pub fn detect_project(&self, raiz: Option<&str>, pieces: Option<&[String]>) -> Result<Propuesta> {
         let actual = {
             let d = self.lock()?;
             if d.config_saved { d.config.clone() } else { None }
         };
-        detectar::detectar(&self.root, raiz, actual.as_ref(), &historial::tipicos(&self.root))
+        let mut p = detectar::detectar(&self.root, raiz, actual.as_ref(), &historial::tipicos(&self.root))?;
+        if let Some(pieces) = pieces {
+            let ix = ProjectIndex::build(&self.root, &p.raiz, &p.parts_commands);
+            p.piezas = crate::piezas::detectar(&self.root, &ix, pieces);
+        }
+        Ok(p)
     }
 
     /// El texto de `latexfrog.json` tal como está en el disco (sin el BOM), o `None` si no existe.

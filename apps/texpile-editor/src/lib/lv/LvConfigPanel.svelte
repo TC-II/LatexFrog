@@ -96,6 +96,20 @@
 	const update = (f: (c: ConfigJson) => ConfigJson) => {
 		if (config) change(f(config));
 	};
+	/** the project's own pieces: names the engine looks for, nothing guessed */
+	const declaredPieces = (c: ConfigJson) => (Array.isArray(c.pieces) ? (c.pieces as string[]) : []);
+	// the pieces offered follow the names on screen before anything is saved: the engine finds them again with these
+	const setDeclaredPieces = (names: string[]) =>
+		guarded(async () => {
+			const clean = names.map((n) => n.replace(/^\\+/, ''));
+			update((c) => {
+				const next = { ...c };
+				if (clean.length) next.pieces = clean;
+				else delete next.pieces;
+				return next;
+			});
+			proposal = await lvProject.request<Proposal>('detect', { root: config?.root, pieces: clean });
+		});
 	const restore = (section: ConfigSection) => {
 		if (detected) update((c) => useDetected(c, detected, section));
 	};
@@ -237,6 +251,10 @@
 		</div>
 		{#if config}
 			<LvProfileEditor {config} {pieces} {parts} {labels} {groups} also={lvProject.partAlso} bind:selected={editing} root={lvProject.view?.root ?? lvProject.folderRoot ?? ''} onChange={change} />
+			<label class="flex items-center gap-2" title={m.lv_config_pieces_hint()}>
+				<span class={LABEL}>{m.lv_config_pieces()}</span>
+				<input class={INPUT} data-testid="lv-config-pieces" placeholder={m.lv_config_pieces_placeholder()} disabled={busy} value={declaredPieces(config).join(', ')} onchange={(e) => setDeclaredPieces(list(e.currentTarget.value))} />
+			</label>
 		{/if}
 		{#snippet section(title: string, help: string, key: ConfigSection | null, body: Snippet)}
 			<section class="flex flex-col gap-1 rounded border border-surface-300-700 p-2" data-testid="lv-config-section">

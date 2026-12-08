@@ -250,33 +250,6 @@ impl Macros {
         Some(def.optional[..p - 1].iter().filter(|o| !**o).count())
     }
 
-    /// `name` only sets things (every command its definition calls is in `setters`, and it calls at least one):
-    /// `\configurarFooter{...}` is `\pgfkeys{...}`, `\soloEjercicio` two `\def`. A call to it prints nothing.
-    pub fn only_sets(&self, name: &str, setters: &[&str]) -> bool {
-        let Some(d) = self.defs.get(name) else { return false };
-        let cs = calls(&d.body);
-        !cs.is_empty() && cs.iter().all(|(c, _)| setters.contains(c) || c.ends_with("true") || c.ends_with("false"))
-    }
-
-    /// Whether `name`, a project macro, prints something of its own: its definition, or a project macro it calls (a few levels
-    /// down), opens a `titlepage` or a picture, sets a heading or puts in a graphic. `\makecover` does (`titlepage`),
-    /// `\makesolutions` does (`\section*`); `\guidesetup` starts a page, stores keys and resets counters, and prints nothing.
-    pub fn prints(&self, name: &str) -> bool {
-        self.prints_at(name, 0)
-    }
-
-    fn prints_at(&self, name: &str, depth: usize) -> bool {
-        let Some(d) = self.defs.get(name) else { return false };
-        calls(&d.body).iter().any(|(c, args)| match *c {
-            "begin" => args.first().is_some_and(|e| matches!(e.as_str(), "titlepage" | "tikzpicture" | "circuitikz" | "figure" | "table" | "multicols" | "center")),
-            // a page break is not content: `\guidesetup` starts a page and then only stores keys (the guide's number, its figures'
-            // folder), and leaving it out would break everything after it
-            "maketitle" | "part" | "chapter" | "section" | "subsection" | "includegraphics" | "includepdf"
-            | "tableofcontents" | "listoffigures" | "listoftables" => true,
-            otro => depth < 3 && otro != name && self.prints_at(otro, depth + 1),
-        })
-    }
-
     /// How many parameters `name` takes, when none of them is optional: the driver can then wrap the macro with the same signature.
     /// What a macro with no parameters stands for when it is plain text (`\newcommand\exercisename{Ejercicio}`).
     pub fn plain_text(&self, name: &str) -> Option<String> {
