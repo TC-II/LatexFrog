@@ -127,8 +127,8 @@ export type AppSettings = {
 export const DEFAULT_COMPILE_COMMAND =
 	'latexmk -cd -lualatex -interaction=nonstopmode -file-line-error -synctex=1 -output-directory=output {main}';
 
-/** the hosted blind relay; users can point at their own, and the share/join dialogs reset to this */
-export const DEFAULT_COLLAB_RELAY_URL = ''; // no hosted relay: Texpile asks forks not to use theirs
+/** the hosted blind relay (Texpile's); users can point at their own, and the share/join dialogs reset to this */
+export const DEFAULT_COLLAB_RELAY_URL = 'wss://collab.texpile.com';
 
 const DEFAULTS: AppSettings = {
 	v: 1,
@@ -234,6 +234,9 @@ export function loadSettings(): Promise<AppSettings> {
 			}
 		}
 		const merged = { ...DEFAULTS, ...(raw as Partial<AppSettings>), v: 1 as const };
+		// a blank relay is "the default", not "no relay": profiles saved while the fork had no
+		// hosted relay keep sharing once the default is back
+		if (!merged.collabRelayUrl?.trim()) merged.collabRelayUrl = DEFAULT_COLLAB_RELAY_URL;
 		settings.current = merged;
 		// reload:false: this runs before main.ts mounts the app, so nothing has rendered
 		// the base locale yet and there's nothing to correct with a reload.

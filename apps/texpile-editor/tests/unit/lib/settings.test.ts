@@ -63,6 +63,16 @@ describe('settings hydration (auto-reopen depends on this)', () => {
 		expect(s.uiLocale).toBe('en');
 	});
 
+	it('keeps a blank relay on the hosted default instead of reading it as "no relay"', async () => {
+		// profiles saved while the fork had no hosted relay carry collabRelayUrl: ''; the feature
+		// lives on the hosted relay again, so that value must hydrate as the default
+		stubWindow({ getSettings: () => Promise.resolve({ collabRelayUrl: '' }), setSettings: () => Promise.resolve() });
+		const { loadSettings, DEFAULT_COLLAB_RELAY_URL } = await import('../../../src/lib/settings');
+		expect(DEFAULT_COLLAB_RELAY_URL).toBe('wss://collab.texpile.com');
+		const s = await loadSettings();
+		expect(s.collabRelayUrl).toBe(DEFAULT_COLLAB_RELAY_URL);
+	});
+
 	it('persists only the changed fields, not the whole settings object', async () => {
 		// two windows share settings.json; a whole-object write would clobber the other
 		// window's fields with this window's stale copies (the multi-window regression)

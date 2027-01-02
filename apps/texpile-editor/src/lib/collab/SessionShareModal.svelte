@@ -56,9 +56,9 @@
 		}
 	}
 
-	// only offered on the default relay: the public join page cannot reach a session on someone
-	// else's relay, and a link that quietly fails is worse than no link
-	const linkable = false; // no public join page
+	// Texpile's hosted join page is 2.4.0+, which this 1.6.x build cannot share a session with;
+	// until a compatible web build is hosted, the code is the only hand-off
+	const linkable = false;
 
 	async function copyLink() {
 		try {

@@ -5,7 +5,8 @@ import { browser } from '$lib/runtime';
 import { box } from '$lib/runes/box.svelte';
 import { formatShareCode, isValidShareCode, normalizeShareCode } from './e2e/shareCode';
 
-// Texpile's join page and relay are its own service; a self-hosted relay is set in the session dialog
+// Texpile's hosted join page is now 2.x, which this 1.6.x build cannot share a session with; a
+// self-hosted web build of this version can be set here when one is hosted
 export const JOIN_APP_URL = '';
 
 /** the link a host hands out for a share code. */

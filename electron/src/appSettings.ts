@@ -37,7 +37,7 @@ const DEFAULT_SETTINGS = {
 	editorKeymap: 'default', // modal keybindings for the source editor: 'default' | 'vim' | 'emacs'
 	uiLocale: 'en', // UI display language, not the LaTeX document language. Overridden per-read by
 	// the detected system language until the user picks one; see systemUiLocale + readSettings.
-	collabRelayUrl: '', // shared-session relay endpoint
+	collabRelayUrl: 'wss://collab.texpile.com', // shared-session relay endpoint
 	// Let an MCP client (Claude Code, Claude Desktop) see what the editor is showing. Off by
 	// default: connecting also requires pasting a config snippet into the client, so defaulting this
 	// on would open a loopback port for everyone while buying nothing until they act anyway.
@@ -109,6 +109,9 @@ function storedSettings(): Record<string, unknown> {
 		// catch below would then reset EVERY setting to defaults
 		const stored = JSON.parse(fs.readFileSync(settingsFile(), 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>;
 		for (const k of RETIRED_SETTINGS) delete stored[k];
+		// an empty relay was stored while LatexFrog had no hosted relay; it means the default,
+		// not "none", so those profiles share again once the default is back
+		if (typeof stored.collabRelayUrl === 'string' && !stored.collabRelayUrl.trim()) delete stored.collabRelayUrl;
 		return upgradeAgentSettings(stored);
 	} catch {
 		return {}; // no file yet (genuine first run) or unreadable: fall back to defaults + detection

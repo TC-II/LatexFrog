@@ -731,7 +731,7 @@
 	"menubar_documentation": "Documentation",
 	"menubar_report_problem": "Report a Problem…",
 	"menubar_check_for_updates": "Check for Updates",
-	"session_no_relay": "Set a relay address first. LatexFrog has no hosted relay.",
+	"session_no_relay": "Set a relay address first.",
 	"about_credits": "Free software under the AGPL-3.0.\nDerived from Texpile (AGPL-3.0).\nCompile engine based on Juan Sbruzzi's work (MIT)",
 	"menubar_version_footer": "LatexFrog v{version}, designed by Javier Petrucci.",
 	"menubar_prompt_cancel": "Cancel",
