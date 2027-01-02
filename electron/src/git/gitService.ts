@@ -7,7 +7,7 @@ import { open, readFile, type FileHandle } from 'node:fs/promises';
 import { unsafeRepoFrom } from './unsafeRepo';
 import { FOLDER_ROW_AT, capRows, collapseUntracked } from './gitStatusLimit';
 import { hasConflictMarkers } from './history/conflictMarkers';
-import { literal } from './gitProcessEnv';
+import { allowedEnvironment, literal } from './gitProcessEnv';
 import { runInChunks } from './gitCommandLine';
 import { locateRepo, type RepoPaths } from './gitRepoPaths';
 import { statusOf } from './gitStatusParse';
@@ -113,7 +113,10 @@ export function git(baseDir: string, block = 20000): SimpleGit {
 		// status to run, and opening the folder reads its status; the monitor only ever saves time
 		config: ['core.quotePath=false', 'log.showSignature=false', 'core.fsmonitor=false'],
 		// simple-git refuses any core.fsmonitor, since one naming a program runs it; this one turns it off
-		unsafe: { allowUnsafeFsMonitor: true }
+		unsafe: { allowUnsafeFsMonitor: true },
+		// outside simple-git's list of known-safe keys, which warns now and will refuse one later
+		allowConfig: ['log.showSignature'],
+		allowEnvironment: allowedEnvironment()
 	});
 }
 
