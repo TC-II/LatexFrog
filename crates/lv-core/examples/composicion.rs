@@ -10,10 +10,10 @@ fn main() {
     let root = Path::new(&carpeta);
     let cfg = read_config(root).ok().flatten();
     let raiz = cfg.as_ref().map(|c| c.root.clone()).unwrap_or_else(|| "main.tex".into());
-    let comandos = cfg.map(|c| c.parts.commands).unwrap_or_else(|| vec!["include".into()]);
+    let (comandos, declaradas) = cfg.map(|c| (c.parts.commands, c.pieces)).unwrap_or_else(|| (vec!["include".into()], Vec::new()));
     let ix = ProjectIndex::build(root, &raiz, &comandos);
     let s = Symbols::build(root, &ix);
-    let piezas = lv_core::piezas::detectar(root, &ix);
+    let piezas = lv_core::piezas::detectar(root, &ix, &declaradas);
     for p in &ix.parts {
         println!("part {} -> {}", p.name, serde_json::to_string(p).unwrap());
     }
