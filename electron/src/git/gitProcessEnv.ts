@@ -20,6 +20,14 @@ export const GIT_PROCESS_ENV = {
 	GIT_OPTIONAL_LOCKS: '0'
 } as const;
 
+/** simple-git's allowEnvironment for a git run with `env` (inherited, or passed with .env()). It keeps
+ *  git's own variables (GIT_*, EDITOR, PAGER, SSH_ASKPASS, ...) from git unless each is named: the
+ *  inherited ones are dropped, and an environment passed with one is refused. Every environment here
+ *  is the author's own plus what this app adds, so all of it is named. */
+export function allowedEnvironment(env: NodeJS.ProcessEnv = process.env): string[] {
+	return Object.keys(env);
+}
+
 /** Repo-relative paths as pathspecs that name those files and nothing else: to git, "figure[1].tex"
  *  alone is a pattern that also matches figure1.tex, so discarding the one threw away the other's
  *  changes, Save version took both, and the Timeline mixed their histories. Never for `HEAD:path`,

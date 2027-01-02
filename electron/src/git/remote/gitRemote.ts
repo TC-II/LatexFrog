@@ -4,6 +4,7 @@
 import { simpleGit, type SimpleGit, type SimpleGitOptions } from 'simple-git';
 import { spawn } from 'node:child_process';
 import { git, isMissingGit, errMsg, resolveRepoRoot, retryLocked, upstreamExists, type GitOpResult } from '../gitService';
+import { allowedEnvironment } from '../gitProcessEnv';
 import { statusOf } from '../gitStatusParse';
 
 // -- remotes --------------------------------------------------------------------
@@ -101,6 +102,7 @@ export function netEnv(auth: GitAuthEnv): Record<string, string> {
  *  `stall`, for a git nobody is waiting to sign in to (the automatic check): how long it may go
  *  without a word before it is stopped. */
 export function netGit(baseDir: string, auth: GitAuthEnv = {}, stall = 0): SimpleGit {
+	const env = netEnv(auth);
 	return simpleGit({
 		baseDir,
 		binary: 'git',
@@ -108,8 +110,9 @@ export function netGit(baseDir: string, auth: GitAuthEnv = {}, stall = 0): Simpl
 		// core.fsmonitor: as in the shared factory, no program the project's own config names
 		config: ['core.quotePath=false', 'core.fsmonitor=false'],
 		unsafe: OWN_ENVIRONMENT,
+		allowEnvironment: allowedEnvironment(env),
 		...(stall > 0 && { timeout: { block: stall } })
-	}).env(netEnv(auth));
+	}).env(env);
 }
 
 /** A remote's name ends up in refs and config keys; git's own rules are looser, these are the ones
